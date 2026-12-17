@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Swish">
+<meta name="theme-color" content="#0f3357">
+<meta name="format-detection" content="telephone=no">
+<title>Swish</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  /* App-dimensioner: försök alltid matcha iPhone 13-aspekten 390×844.
+     På iPhone 13 standalone: 100vw=390, 100dvh=844 → appen fyller hela skärmen. */
+  :root {
+    --app-w: min(100vw, calc(100dvh * 390 / 844));
+    --app-h: min(100dvh, calc(100vw * 844 / 390));
+    --ux: calc(var(--app-w) / 305);   /* horisontell skala */
+    --uy: calc(var(--app-h) / 604);   /* vertikal skala */
+  }
+  @supports (height: 100dvh) {
+    :root {
+      --app-w: min(100vw, calc(100dvh * 390 / 844));
+      --app-h: min(100dvh, calc(100vw * 844 / 390));
+    }
+  }
+
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: #000;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Plus Jakarta Sans',
+                 -apple-system, BlinkMacSystemFont,
+                 'SF Pro Text', 'SF Pro Display',
+                 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .app {
+    position: relative;
+    width: var(--app-w);
+    height: var(--app-h);
+    background: #ffffff;
+    overflow: hidden;
+    border-radius: calc(25 * var(--ux));
+    box-shadow: 0 0 calc(60 * var(--ux)) rgba(0,0,0,.55);
+  }
+
+  /* I standalone-läge fyller appen hela skärmen – inga rundade hörn/skugga.
+     iOS själv maskar mot den fysiska skärmens hörn. */
+  @media (display-mode: standalone) {
+    html, body { background: #05121f; }
+    .app {
+      border-radius: 0;
+      box-shadow: none;
+    }
+  }
+
+  /* ============================================================
+     GEMENSAMT
+     ============================================================ */
+  .screen {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    opacity: 0; pointer-events: none;
+    transition: opacity .3s ease;
+  }
+  .screen.active { opacity: 1; pointer-events: auto; }
+
+  /* ============================================================
+     INMATNINGSSKÄRM
+     ============================================================ */
+  #screen-input {
+    background: linear-gradient(180deg, #0f3357 0%, #0a2547 45%, #05121f 100%);
+    padding: calc(36 * var(--uy) + env(safe-area-inset-top, 0px))
+             calc(24 * var(--ux))
+             calc(26 * var(--uy) + env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  #screen-input > * { flex-shrink: 0; }
+
+  .input-title {
+    color: #fff;
+    font-size: calc(28 * var(--ux));
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.15;
+    margin-bottom: calc(26 * var(--uy));
+    text-align: center;
+  }
+
+  .input-label {
+    color: rgba(255,255,255,.62);
+    font-size: calc(11.5 * var(--ux));
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin: calc(16 * var(--uy)) 0 calc(7 * var(--uy)) calc(4 * var(--ux));
+  }
+  .input-label:first-of-type { margin-top: 0; }
+
+  .input-field {
+    background: #fff;
+    border-radius: calc(14 * var(--ux));
+    padding: calc(14 * var(--uy)) calc(16 * var(--ux));
+    box-shadow: 0 calc(2 * var(--ux)) calc(10 * var(--ux)) rgba(0,0,0,.18);
+    transition: box-shadow .2s;
+  }
+  .input-field:focus-within {
+    box-shadow: 0 0 0 calc(3 * var(--ux)) rgba(90,170,255,.55),
+                0 calc(2 * var(--ux)) calc(10 * var(--ux)) rgba(0,0,0,.18);
+  }
+  .input-field input,
+  .input-field textarea {
+    border: none; outline: none; background: transparent;
+    width: 100%;
+    font-family: inherit;
+    font-size: calc(16 * var(--ux));
+    font-weight: 500;
+    color: #0a2547;
+    letter-spacing: -0.005em;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  .input-field input::placeholder,
+  .input-field textarea::placeholder {
+    color: #a7b2c0;
+    font-weight: 400;
+  }
+  .input-field textarea {
+    resize: none;
+    min-height: calc(60 * var(--uy));
+    line-height: 1.45;
+  }
+
+  .amount-row { display: flex; align-items: center; }
+  .amount-row input {
+    flex: 1;
+    font-size: calc(20 * var(--ux));
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .amount-row .currency {
+    font-size: calc(15 * var(--ux));
+    font-weight: 500;
+    color: #6b7a8c;
+    margin-left: calc(8 * var(--ux));
+    letter-spacing: 0;
+  }
+
+  .btn-pay {
+    margin-top: auto;
+    background: #fff;
+    color: #0a2547;
+    border: none;
+    border-radius: calc(15 * var(--ux));
+    padding: calc(17 * var(--uy));
+    font-family: inherit;
+    font-size: calc(17 * var(--ux));
+    font-weight: 700;
+    letter-spacing: -0.005em;
+    width: 100%;
+    cursor: pointer;
+    box-shadow: 0 calc(6 * var(--ux)) calc(20 * var(--ux)) rgba(0,0,0,.25);
+    transition: transform .1s ease, opacity .2s ease;
+  }
+  .btn-pay:active { transform: scale(.975); }
+  .btn-pay:disabled { opacity: .35; box-shadow: none; cursor: default; }
+
+  /* ============================================================
+     BEKRÄFTELSESKÄRM
+     ============================================================ */
+  #screen-confirm { background: #ffffff; }
+
+  .green-panel {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%;
+    height: calc(305 * var(--uy));
+    display: block;
+    cursor: pointer;
+  }
+
+  .success-icon {
+    position: absolute;
+    top: calc(110 * var(--uy));
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: calc(57 * var(--ux));
+    height: calc(57 * var(--ux));
+    pointer-events: none;
+  }
+
+  .confirm-text {
+    position: absolute;
+    top: calc(165 * var(--uy));
+    left: 50%;
+    transform: translate(-50%, -50%);
+    color: #ffffff;
+    font-size: calc(15 * var(--ux));
+    font-weight: 500;
+    letter-spacing: -0.005em;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .timestamp {
+    position: absolute;
+    top: calc(335 * var(--uy));
+    left: 50%;
+    transform: translate(-50%, -50%);
+    color: #A0A0A0;
+    font-size: calc(12 * var(--ux));
+    font-weight: 400;
+    letter-spacing: 0;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .recipient {
+    position: absolute;
+    top: calc(358 * var(--uy));
+    left: 50%;
+    transform: translate(-50%, -50%);
+    color: #1A1A1A;
+    font-size: calc(16 * var(--ux));
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .phone {
+    position: absolute;
+    top: calc(380 * var(--uy));
+    left: 50%;
+    transform: translate(-50%, -50%);
+    color: #A0A0A0;
+    font-size: calc(12 * var(--ux));
+    font-weight: 400;
+    letter-spacing: 0;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .amount {
+    position: absolute;
+    top: calc(425 * var(--uy));
+    left: 50%;
+    transform: translate(-50%, -50%);
+    color: #000000;
+    font-size: calc(27 * var(--ux));
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .separator {
+    position: absolute;
+    top: calc(460 * var(--uy));
+    left: 5%;
+    width: 90%;
+    height: max(1px, calc(1 * var(--uy)));
+    background: #EEEEEE;
+    pointer-events: none;
+  }
+
+  /* Bottenraden positionerad från botten så vi respekterar home indicator */
+  .bottom-bar {
+    position: absolute;
+    bottom: calc(9 * var(--uy) + env(safe-area-inset-bottom, 0px));
+    left: 0; right: 0;
+    height: calc(40 * var(--ux));
+    display: flex; align-items: center; justify-content: center;
+    pointer-events: none;
+  }
+
+  .swish-logo {
+    display: flex; align-items: center;
+    gap: calc(6 * var(--ux));
+  }
+
+  .swirl {
+    width: calc(36 * var(--ux));
+    height: calc(36 * var(--ux));
+    display: block;
+  }
+
+  .swish-text {
+    font-size: calc(24 * var(--ux));
+    font-weight: 600;
+    color: #4A4A4A;
+    letter-spacing: -0.03em;
+    line-height: 1;
+    text-transform: lowercase;
+  }
+
+  .close-btn {
+    position: absolute;
+    right: calc(40 * var(--ux) + env(safe-area-inset-right, 0px));
+    top: 50%;
+    transform: translateY(-50%);
+    width: calc(34 * var(--ux));
+    height: calc(34 * var(--ux));
+    border-radius: 50%;
+    background: #ffffff;
+    border: none;
+    padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    pointer-events: auto;
+    -webkit-tap-highlight-color: transparent;
+    box-shadow: 0 calc(1 * var(--ux)) calc(3 * var(--ux)) rgba(0,0,0,0.10),
+                0 0 0 calc(0.5 * var(--ux)) rgba(0,0,0,0.03);
+  }
+  .close-btn svg {
+    width: calc(13 * var(--ux));
+    height: calc(13 * var(--ux));
+    display: block;
+  }
+
+  #particle-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .close-btn { transition: transform .12s ease; }
+    .close-btn:active { transform: translateY(-50%) scale(.94); }
+  }
+</style>
+</head>
+<body>
+
+<script>
+/* ============================================================
+   Generera app-ikon (Swish-swirlen på vit bakgrund) och koppla
+   som apple-touch-icon. Körs så tidigt som möjligt så ikonen är
+   redo när användaren trycker "Lägg till på hemskärmen".
+   ============================================================ */
+(function generateAppIcon() {
+  try {
+    if (typeof Path2D === 'undefined') return;
+
+    const size = 512;
+    const c = document.createElement('canvas');
+    c.width = size; c.height = size;
+    const ctx = c.getContext('2d');
+
+    // Vit bakgrund (iOS maskar själv ut rundade hörn)
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, size, size);
+
+    // Centrera swirl-bbox (108, 100) i mitten av ikonen
+    ctx.save();
+    ctx.translate(size / 2, size / 2);
+    const scale = 3.3;
+    ctx.scale(scale, scale);
+    ctx.translate(-108, -100);
+
+    // Vänster crescent: gul → grön → turkos → blå → lila
+    const pathLeft = new Path2D('M 132 34.4 A 72 72 0 0 0 53.7 155.2 L 74 131 C 44 98 90 32 132 34.4 Z');
+    const gradLeft = ctx.createLinearGradient(135, 35, 55, 150);
+    gradLeft.addColorStop(0.00, '#F7E32D');
+    gradLeft.addColorStop(0.14, '#C9DF41');
+    gradLeft.addColorStop(0.30, '#6FCB5C');
+    gradLeft.addColorStop(0.48, '#3EC6A8');
+    gradLeft.addColorStop(0.66, '#3FA8DC');
+    gradLeft.addColorStop(0.84, '#4A6FE0');
+    gradLeft.addColorStop(1.00, '#6C32D9');
+    ctx.fillStyle = gradLeft;
+    ctx.fill(pathLeft);
+
+    // Höger crescent: gul-orange → orange → röd → rosa → magenta → lila
+    const pathRight = new Path2D('M 145.7 64.3 C 160 72 171 86 172 100 A 72.5 72.5 0 0 1 69.1 166.2 C 90 174 120 135 126.7 88.7 Z');
+    const gradRight = ctx.createLinearGradient(146, 60, 65, 170);
+    gradRight.addColorStop(0.00, '#F9B72E');
+    gradRight.addColorStop(0.10, '#F89B22');
+    gradRight.addColorStop(0.22, '#F26A2A');
+    gradRight.addColorStop(0.38, '#EA4738');
+    gradRight.addColorStop(0.55, '#E7499C');
+    gradRight.addColorStop(0.75, '#A93CCE');
+    gradRight.addColorStop(0.92, '#843DD7');
+    gradRight.addColorStop(1.00, '#6E3BD8');
+    ctx.fillStyle = gradRight;
+    ctx.fill(pathRight);
+
+    ctx.restore();
+
+    const dataUrl = c.toDataURL('image/png');
+
+    // apple-touch-icon (används av iOS när appen läggs till på hemskärmen)
+    let link = document.querySelector('link[rel="apple-touch-icon"]');
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'apple-touch-icon';
+      document.head.appendChild(link);
+    }
+    link.setAttribute('sizes', '180x180');
+    link.href = dataUrl;
+
+    // Vanlig favicon för webbläsar-fliken
+    let fav = document.querySelector('link[rel="icon"]');
+    if (!fav) {
+      fav = document.createElement('link');
+      fav.rel = 'icon';
+      document.head.appendChild(fav);
+    }
+    fav.href = dataUrl;
+  } catch (e) {
+    console.warn('Kunde inte generera app-ikon:', e);
+  }
+})();
+</script>
+
+  <div class="app">
+
+    <!-- ================= INMATNINGSSKÄRM ================= -->
+    <div class="screen active" id="screen-input">
+      <h1 class="input-title">Betala</h1>
+
+      <div class="input-label">Namn</div>
+      <div class="input-field">
+        <input id="in-name" type="text" placeholder="Mottagarens namn" autocomplete="off">
+      </div>
+
+      <div class="input-label">Telefonnummer</div>
+      <div class="input-field">
+        <input id="in-phone" type="tel" inputmode="numeric"
+               placeholder="070 123 45 67" autocomplete="off">
+      </div>
+
+      <div class="input-label">Belopp</div>
+      <div class="input-field amount-row">
+        <input id="in-amount" type="text" inputmode="decimal"
+               placeholder="0" autocomplete="off">
+        <span class="currency">kr</span>
+      </div>
+
+      <div class="input-label">Meddelande (valfritt)</div>
+      <div class="input-field">
+        <textarea id="in-message" placeholder="Skriv ett meddelande…"></textarea>
+      </div>
+
+      <button class="btn-pay" id="btn-pay" disabled>Betala</button>
+    </div>
+
+    <!-- ================= BEKRÄFTELSESKÄRM ================= -->
+    <div class="screen" id="screen-confirm">
+
+      <svg class="green-panel" id="green-panel" viewBox="0 0 305 305" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="greenGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%"   stop-color="#A7D83F"/>
+            <stop offset="50%"  stop-color="#6BC34B"/>
+            <stop offset="100%" stop-color="#32A94D"/>
+          </linearGradient>
+        </defs>
+        <path d="M0,0 L305,0 L305,285 Q152.5,325 0,285 Z" fill="url(#greenGrad)"/>
+      </svg>
+
+      <svg class="success-icon" viewBox="0 0 60 60" fill="none">
+        <circle cx="30" cy="30" r="24" stroke="#ffffff" stroke-width="2"/>
+        <path d="M16,32 L26,42 L51,10" stroke="#ffffff" stroke-width="2.5"
+              stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+
+      <div class="confirm-text">Din betalning är skickad!</div>
+
+      <div class="timestamp" id="confirm-time">Idag, kl. 09:41</div>
+      <div class="recipient" id="confirm-recipient">Floras Loppis</div>
+      <div class="phone" id="confirm-phone">+46 123 12 34 567</div>
+      <div class="amount" id="confirm-amount">145 kr</div>
+
+      <div class="separator"></div>
+
+      <div class="bottom-bar">
+        <div class="swish-logo">
+          <svg class="swirl" viewBox="0 0 200 200" aria-label="Swish">
+            <defs>
+              <linearGradient id="swirlLeft" x1="135" y1="35" x2="55" y2="150"
+                              gradientUnits="userSpaceOnUse">
+                <stop offset="0%"   stop-color="#F7E32D"/>
+                <stop offset="14%"  stop-color="#C9DF41"/>
+                <stop offset="30%"  stop-color="#6FCB5C"/>
+                <stop offset="48%"  stop-color="#3EC6A8"/>
+                <stop offset="66%"  stop-color="#3FA8DC"/>
+                <stop offset="84%"  stop-color="#4A6FE0"/>
+                <stop offset="100%" stop-color="#6C32D9"/>
+              </linearGradient>
+              <linearGradient id="swirlRight" x1="146" y1="60" x2="65" y2="170"
+                              gradientUnits="userSpaceOnUse">
+                <stop offset="0%"   stop-color="#F9B72E"/>
+                <stop offset="10%"  stop-color="#F89B22"/>
+                <stop offset="22%"  stop-color="#F26A2A"/>
+                <stop offset="38%"  stop-color="#EA4738"/>
+                <stop offset="55%"  stop-color="#E7499C"/>
+                <stop offset="75%"  stop-color="#A93CCE"/>
+                <stop offset="92%"  stop-color="#843DD7"/>
+                <stop offset="100%" stop-color="#6E3BD8"/>
+              </linearGradient>
+            </defs>
+
+            <path d="M 132 34.4
+                     A 72 72 0 0 0 53.7 155.2
+                     L 74 131
+                     C 44 98 90 32 132 34.4 Z"
+                  fill="url(#swirlLeft)"/>
+
+            <path d="M 145.7 64.3
+                     C 160 72 171 86 172 100
+                     A 72.5 72.5 0 0 1 69.1 166.2
+                     C 90 174 120 135 126.7 88.7 Z"
+                  fill="url(#swirlRight)"/>
+          </svg>
+          <span class="swish-text">swish</span>
+        </div>
+
+        <button class="close-btn" id="btn-close" aria-label="Stäng">
+          <svg viewBox="0 0 24 24" fill="none"
+               stroke="#333333" stroke-width="2.2" stroke-linecap="round">
+            <path d="M5,5 L19,19 M19,5 L5,19"/>
+          </svg>
+        </button>
+      </div>
+
+      <canvas id="particle-canvas"></canvas>
+    </div>
+
+  </div>
+
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+
+  const screenInput   = $('screen-input');
+  const screenConfirm = $('screen-confirm');
+
+  function showScreen(name) {
+    [screenInput, screenConfirm].forEach(s => s.classList.remove('active'));
+    if (name === 'input')   screenInput.classList.add('active');
+    if (name === 'confirm') screenConfirm.classList.add('active');
+  }
+
+  /* ---------- Aktuell tid från webbläsaren: "Idag, kl. HH:MM" ---------- */
+  function formatNow() {
+    const d = new Date();
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    return 'Idag, kl. ' + hh + ':' + mm;
+  }
+
+  /* ---------- Telefonnummer: visa alltid med +46 ---------- */
+  function formatDisplayPhone(phone) {
+    const trimmed = phone.trim();
+    if (trimmed.startsWith('+')) return trimmed;
+    // "070 123 45 67" -> "+46 70 123 45 67"
+    if (trimmed.startsWith('0')) return '+46 ' + trimmed.slice(1);
+    // "123 12 34 567" -> "+46 123 12 34 567"
+    return '+46 ' + trimmed;
+  }
+
+  /* ---------- Inmatningsfält ---------- */
+  const inName    = $('in-name');
+  const inPhone   = $('in-phone');
+  const inAmount  = $('in-amount');
+  const inMessage = $('in-message');
+  const btnPay    = $('btn-pay');
+
+  function formatPhone(raw) {
+    const d = raw.replace(/\D/g, '').slice(0, 10);
+    if (d.length > 8) return d.slice(0,3)+' '+d.slice(3,6)+' '+d.slice(6,8)+' '+d.slice(8);
+    if (d.length > 6) return d.slice(0,3)+' '+d.slice(3,6)+' '+d.slice(6);
+    if (d.length > 3) return d.slice(0,3)+' '+d.slice(3);
+    return d;
+  }
+
+  inPhone.addEventListener('input', e => {
+    e.target.value = formatPhone(e.target.value);
+    validate();
+  });
+
+  inAmount.addEventListener('input', e => {
+    let v = e.target.value.replace(/[^\d.,]/g, '').replace(',', '.');
+    const dot = v.indexOf('.');
+    if (dot !== -1) {
+      v = v.slice(0, dot + 1) + v.slice(dot + 1).replace(/\./g, '');
+    }
+    if (v.replace(/\./g, '').length > 8) v = v.slice(0, 9);
+    e.target.value = v;
+    validate();
+  });
+
+  inName.addEventListener('input', validate);
+  inMessage.addEventListener('input', validate);
+
+  function parseAmount() {
+    const n = parseFloat(inAmount.value.replace(',', '.'));
+    return isFinite(n) ? n : 0;
+  }
+
+  function validate() {
+    const hasName   = inName.value.trim().length > 0;
+    const hasPhone  = inPhone.value.replace(/\D/g, '').length === 10;
+    const hasAmount = parseAmount() > 0;
+    btnPay.disabled = !(hasName && hasPhone && hasAmount);
+  }
+
+  function formatSEK(n) {
+    const rounded = Math.round(n * 100) / 100;
+    return rounded.toLocaleString('sv-SE', { maximumFractionDigits: 2 });
+  }
+
+  /* ---------- Betala -> visa bekräftelse ---------- */
+  btnPay.addEventListener('click', () => {
+    const name   = inName.value.trim() || 'Mottagare';
+    const phone  = formatDisplayPhone(inPhone.value.trim() || '000 00 00 000');
+    const amount = parseAmount();
+
+    $('confirm-time').textContent      = formatNow();
+    $('confirm-recipient').textContent = name;
+    $('confirm-phone').textContent     = phone;
+    $('confirm-amount').textContent    = formatSEK(amount) + ' kr';
+
+    showScreen('confirm');
+    initParticles();
+  });
+
+  /* ---------- Stäng -> tillbaka till inmatning ---------- */
+  $('btn-close').addEventListener('click', () => {
+    showScreen('input');
+    stopParticles();
+  });
+
+  /* ============================================================
+     PARTIKELANIMATION (stjärnfall)
+     ============================================================ */
+  const canvas   = $('particle-canvas');
+  const ctx      = canvas.getContext('2d');
+  let particles  = [];
+  let rafId      = null;
+  let dpr        = window.devicePixelRatio || 1;
+
+  function resizeCanvas() {
+    const rect = canvas.getBoundingClientRect();
+    canvas.width  = Math.round(rect.width  * dpr);
+    canvas.height = Math.round(rect.height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function createBurst(x, y) {
+    const count = 28 + Math.floor(Math.random() * 12);
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.6;
+      const speed = 1.2 + Math.random() * 3.2;
+      particles.push({
+        x, y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        r: 1.2 + Math.random() * 2.4,
+        life: 1,
+        decay: 0.008 + Math.random() * 0.012
+      });
+    }
+  }
+
+  function tick() {
+    const rect = canvas.getBoundingClientRect();
+    ctx.clearRect(0, 0, rect.width, rect.height);
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vx *= 0.985;
+      p.vy *= 0.985;
+      p.life -= p.decay;
+      p.r *= 0.99;
+
+      if (p.life <= 0 || p.r < 0.2) {
+        particles.splice(i, 1);
+        continue;
+      }
+
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(255,255,255,${Math.max(p.life, 0)})`;
+      ctx.fill();
+    }
+
+    if (particles.length > 0) {
+      rafId = requestAnimationFrame(tick);
+    } else {
+      rafId = null;
+    }
+  }
+
+  function initParticles() {
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('orientationchange', resizeCanvas);
+  }
+
+  function stopParticles() {
+    particles = [];
+    if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    window.removeEventListener('resize', resizeCanvas);
+    window.removeEventListener('orientationchange', resizeCanvas);
+  }
+
+  const greenPanel = $('green-panel');
+  greenPanel.addEventListener('click', e => {
+    const rect = canvas.getBoundingClientRect();
+    createBurst(e.clientX - rect.left, e.clientY - rect.top);
+    if (!rafId) rafId = requestAnimationFrame(tick);
+  });
+
+  greenPanel.addEventListener('touchstart', e => {
+    const t = e.touches[0];
+    const rect = canvas.getBoundingClientRect();
+    createBurst(t.clientX - rect.left, t.clientY - rect.top);
+    if (!rafId) rafId = requestAnimationFrame(tick);
+  }, { passive: true });
+
+})();
+</script>
+</body>
+</html>
